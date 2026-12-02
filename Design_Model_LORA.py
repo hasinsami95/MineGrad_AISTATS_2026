@@ -32,56 +32,86 @@ class Attention_Layer:
         w[2*self.EMBED_DIM:3*self.EMBED_DIM]=V_head
         return w
 
+class Linear_Embedding:
+    def __init__(self, embedding_dim, patch_dim, num_patch):
+        self.EMBED_DIM=embedding_dim
+        self.PATCH_DIM=patch_dim
+        self.NUM_PATCHES=num_patch
 
-
-
-class Pos_Encoding:
-    def __init__(self, c, c2, num_heads):
-        self.c=c
-        self.c2=c2
-        self.num_heads=num_heads
+    def attack_parameter(self, E, coeff):
+        D=self.PATCH_DIM
         
-    def tampering(self,w, head_dim):
-        w['embedding.position_embeddings']=torch.zeros(w['embedding.position_embeddings'].size())
-        #if w['embedding.position_embeddings'].shape[1]<=32:
-        for i in range(0,w['embedding.position_embeddings'].shape[1]):
-            if i<31:
-                w['embedding.position_embeddings'][0][i][2*i]=self.c
-                w['embedding.position_embeddings'][0][i][2*i+1]=-self.c
-            else:
+        E=coeff*torch.eye(D)
+        
+
+        Embedding=E
+        # for i in range(self.NUM_PATCHES):
+        #     Embedding=torch.cat((Embedding, E), axis=0)
+        return Embedding
+
+class MLP_Identity:
+    def __init__(self, embedding_dim):
+        #self.All_PATCH=num_patch+1
+        self.EMBED_DIM=embedding_dim
+    def attack_parameter(self,w):
+        w=torch.zeros(w.size())
+        w[0:self.EMBED_DIM,0:self.EMBED_DIM]=torch.eye(self.EMBED_DIM)
+        return w
             
-                w['embedding.position_embeddings'][0][i][2*31]=self.c
-                w['embedding.position_embeddings'][0][i][2*31+1]=-self.c
-                    
-     
 
+class MLP_Layer:
+    def __init__(self, num_bins,embedding_dim, patch_dim, num_patch):
+        self.num_bins=num_bins
+        self.PATCH_DIM=patch_dim
+        self.EMBED_DIM=embedding_dim
+        self.All_PATCH=num_patch+1
+    def attack_parameter(self, w, w_pos, multiplier):
+        for j in range(self.All_PATCH-1):
+            #w[j*self.num_bins:(j+1)*self.num_bins]=torch.zeros(self.num_bins,self.EMBED_DIM)
+            #for i in range(j*self.PATCH_DIM, (j+1)*self.PATCH_DIM):
+                #if i%2==0:
+            w[j*self.num_bins+5:(j+1)*self.num_bins+5, :]= multiplier*w_pos[j+1] #float(1/2) #float(1/All_PATCH)
+                # else:
+                #     w[j*self.num_bins:(j+1)*self.num_bins, i]= -float(2) #-float(1/2)   #-float(1/All_PATCH)
+        return w
+    
 
-        for h in range(1, self.num_heads):
-            for i in range(0,w['embedding.position_embeddings'].shape[1]):
-                if i<31:
-                    w['embedding.position_embeddings'][0][i][h*head_dim+2*i]=self.c2
-                    w['embedding.position_embeddings'][0][i][h*head_dim+2*i+1]=-self.c2
-                else:
-                    w['embedding.position_embeddings'][0][i][h*head_dim+2*31]=self.c2
-                    w['embedding.position_embeddings'][0][i][h*head_dim+2*31+1]=-self.c2
-        return w['embedding.position_embeddings']
     
 class Design:
-    def __init__(self,r, c, c2, embedding_dim, patch_dim, num_heads, num_patch):
+    def __init__(self,r,gap,  num_bins, embedding_dim, patch_dim, num_heads, num_patch):
         super().__init__()
         self.attn_layer=Attention_Layer(embedding_dim, patch_dim,num_heads)
-        self.pos_enc=Pos_Encoding(c,c2,num_heads)
+        #self.first_enc=First_Encoder(d, embedding_dim, num_heads)
+        self.embed=Linear_Embedding(embedding_dim, patch_dim, num_patch)
+        #self.position=Position_Embedding( embedding_dim, patch_dim, num_patch)
+        self.mlp=MLP_Layer(num_bins,embedding_dim, patch_dim, num_patch)
+        self.mlp_idn=MLP_Identity(embedding_dim)
+        #self.adapt=Adapter(r, gap, embedding_dim)
+        #self.first_adapt=First_Adapter(r,embedding_dim)
         
-    def position_encoding(self,w,head_dim):
-        w=self.pos_enc.tampering(w,head_dim)
+    def first_encoder(self,w):
+        w=self.first_enc.attack_parameter(w)
         return w
+    
     def attention(self, w):
         w=self.attn_layer.attack_parameter(w)
         return w
     
+    def linear_embed(self, w, coeff):
+        w=self.embed.attack_parameter(w, coeff)
+        return w
+    
+    def mlp_identity(self, w):
+        w=self.mlp_idn.attack_parameter(w)
+        return w
+    
+#     def adapter(self, w,w_pos,patch_id, multiplier):
+#         w=self.adapt.attack_parameter(w,w_pos, patch_id, multiplier)
+#         return w
     
     
-   
-    
-   
+    def MLP(self, w,w_pos, multiplier):
+        w=self.mlp.attack_parameter(w, w_pos, multiplier)
+        return w
+        
     
